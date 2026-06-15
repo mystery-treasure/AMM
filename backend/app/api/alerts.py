@@ -107,31 +107,22 @@ def query_alerts(
     base_q = db.query(Alert)
 
     # Filters
-    if query.severity is not None:
-        if not query.severity:
-            base_q = base_q.filter(False)  # empty list = match nothing
-        else:
-            try:
-                severities = [AlertSeverityEnum(s) for s in query.severity]
-                base_q = base_q.filter(Alert.severity.in_(severities))
-            except ValueError:
-                pass
+    if query.severity:
+        try:
+            severities = [AlertSeverityEnum(s) for s in query.severity]
+            base_q = base_q.filter(Alert.severity.in_(severities))
+        except ValueError:
+            pass
 
-    if query.status is not None:
-        if not query.status:
-            base_q = base_q.filter(False)
-        else:
-            try:
-                statuses = [AlertStatusEnum(s) for s in query.status]
-                base_q = base_q.filter(Alert.status.in_(statuses))
-            except ValueError:
-                pass
+    if query.status:
+        try:
+            statuses = [AlertStatusEnum(s) for s in query.status]
+            base_q = base_q.filter(Alert.status.in_(statuses))
+        except ValueError:
+            pass
 
-    if query.source is not None:
-        if not query.source:
-            base_q = base_q.filter(False)
-        else:
-            base_q = base_q.filter(Alert.source.in_(query.source))
+    if query.source:
+        base_q = base_q.filter(Alert.source.in_(query.source))
 
     if query.dismissed is not None:
         base_q = base_q.filter(Alert.dismissed == query.dismissed)
