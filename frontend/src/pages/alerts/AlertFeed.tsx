@@ -30,12 +30,9 @@ function buildGrafanaUrl(promUrl: string): string | null {
     const u = new URL(promUrl);
     const expr = u.searchParams.get('g0.expr');
     if (!expr) return null;
-    const panel = {
-      datasource: 'Prometheus',
-      queries: [{ refId: 'A', expr }],
-      range: { from: 'now-1h', to: 'now' },
-    };
-    return `https://grafana.kazelab.top/explore?orgId=1&left=${encodeURIComponent(JSON.stringify(panel))}`;
+    // Grafana Explore URL: left = [from, to, datasourceName, {expr, refId}]
+    const left = JSON.stringify(['now-1h', 'now', 'Prometheus', { expr, refId: 'A' }]);
+    return `https://grafana.kazelab.top/explore?orgId=1&left=${encodeURIComponent(left)}`;
   } catch {
     return null;
   }
