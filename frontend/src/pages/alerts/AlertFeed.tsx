@@ -54,7 +54,7 @@ export default function AlertFeed() {
     service: activeFilters['service'] !== undefined ? activeFilters['service'] : undefined,
     dismissed: (
       activeFilters['dismissed'] === undefined ? undefined :
-      activeFilters['dismissed'].length === 0 ? undefined :
+      activeFilters['dismissed'].length === 0 ? true :  // 活跃被取消 → 只看已关闭
       activeFilters['dismissed'].includes('true') && activeFilters['dismissed'].includes('false') ? undefined :
       activeFilters['dismissed'][0] === 'true'
     ),
