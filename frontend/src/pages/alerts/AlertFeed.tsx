@@ -24,6 +24,16 @@ dayjs.extend(relativeTime);
 const { Text, Paragraph } = Typography;
 const { RangePicker } = DatePicker;
 
+/** 构建 AlertManager UI 直链，通过 filter 精确定位到这一条告警 */
+function buildAmUrl(alertName: string, labels: Record<string, string>): string {
+  const parts = [`alertname="${alertName}"`];
+  for (const [k, v] of Object.entries(labels || {})) {
+    if (k !== 'alertname') parts.push(`${k}="${v}"`);
+  }
+  const filter = `{${parts.join(', ')}}`;
+  return `http://192.168.31.241:9093/#/alerts?silenced=false&inhibited=false&muted=false&active=true&filter=${encodeURIComponent(filter)}`;
+}
+
 export default function AlertFeed() {
   const [query, setQuery] = useState<AlertQuery>({
     page: 1, page_size: 50, sort_by: 'last_received', sort_dir: 'desc',
@@ -161,7 +171,7 @@ export default function AlertFeed() {
         )}
         <Tooltip title="Open in AlertManager">
           <Button type="text" size="small" icon={<WarningOutlined />}
-            onClick={() => window.open('http://192.168.31.241:9093/', '_blank')} />
+            onClick={() => window.open(buildAmUrl(record.name, record.labels), '_blank')} />
         </Tooltip>
         <Tooltip title={record.notes?.length ? 'Edit Note' : 'Add Note'}>
           <Button type="text" size="small"
