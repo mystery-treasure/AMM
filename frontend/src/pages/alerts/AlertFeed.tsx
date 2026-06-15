@@ -549,7 +549,7 @@ export default function AlertFeed() {
         {payloadModal && (
           <pre style={{
             background: '#1e1e1e', color: '#d4d4d4', padding: 20, borderRadius: 8,
-            fontSize: 13, maxHeight: 640, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all',
+            fontSize: 15, maxHeight: 640, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all',
           }}>
             {JSON.stringify(payloadModal, null, 2)}
           </pre>
