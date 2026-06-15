@@ -545,11 +545,11 @@ export default function AlertFeed() {
 
       {/* Raw payload modal */}
       <Modal title="Alert Payload" open={!!payloadModal}
-        onCancel={() => setPayloadModal(null)} footer={null} width={700}>
+        onCancel={() => setPayloadModal(null)} footer={null} width={900}>
         {payloadModal && (
           <pre style={{
-            background: '#1e1e1e', color: '#d4d4d4', padding: 16, borderRadius: 8,
-            fontSize: 12, maxHeight: 500, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all',
+            background: '#1e1e1e', color: '#d4d4d4', padding: 20, borderRadius: 8,
+            fontSize: 13, maxHeight: 640, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all',
           }}>
             {JSON.stringify(payloadModal, null, 2)}
           </pre>
