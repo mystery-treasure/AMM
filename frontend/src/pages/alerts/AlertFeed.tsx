@@ -44,9 +44,9 @@ export default function AlertFeed() {
   const finalQuery = useMemo<AlertQuery>(() => ({
     ...query,
     search: searchText || undefined,
-    severity: activeFilters['severity']?.length ? activeFilters['severity'] : undefined,
-    status: activeFilters['status']?.length ? activeFilters['status'] : undefined,
-    source: activeFilters['source']?.length ? activeFilters['source'] : undefined,
+    severity: activeFilters['severity'] !== undefined ? activeFilters['severity'] : undefined,
+    status: activeFilters['status'] !== undefined ? activeFilters['status'] : undefined,
+    source: activeFilters['source'] !== undefined ? activeFilters['source'] : undefined,
     date_from: dateRange?.[0]?.toISOString(),
     date_to: dateRange?.[1]?.toISOString(),
   }), [query, searchText, activeFilters, dateRange]);
@@ -67,8 +67,8 @@ export default function AlertFeed() {
   // - 过滤态: 点击 X → 正常勾选/取消切换
   const toggleFacet = useCallback((facetId: string, value: string, allValues: string[]) => {
     setActiveFilters(prev => {
-      const current = prev[facetId] || [];
-      if (current.length === 0) {
+      const current = prev[facetId]; // undefined=全选态, []/[...]=过滤态
+      if (current === undefined) {
         // 全选态 → 排除该项，把其余全部加入 filter
         const excluded = allValues.filter(v => v !== value);
         if (excluded.length === 0) return prev; // 只有一项，不能排除
@@ -80,7 +80,7 @@ export default function AlertFeed() {
         : [...current, value];
       const newFilters = { ...prev };
       if (next.length > 0) newFilters[facetId] = next;
-      else delete newFilters[facetId]; // 全部勾回 → 回到全选
+      else newFilters[facetId] = []; // 全部取消 → 空数组，不回到全选
       return newFilters;
     });
     setQuery(prev => ({ ...prev, page: 1 }));
@@ -225,9 +225,10 @@ export default function AlertFeed() {
 	  // - All:  当前类是唯一选中时出现，点后清空该类过滤 → 恢复全选状态
 	  const FacetPanel = ({ facet }: { facet: Facet }) => {
 	    if (!facet.options?.length) return null;
-	    const selectedValues = activeFilters[facet.id] || [];
+	    const selectedValues = activeFilters[facet.id]; // undefined=全选, []/[...]=过滤
 	    // 无过滤 = 全选模式，全部视为勾选
-	    const isAllMode = selectedValues.length === 0;
+	    const isAllMode = selectedValues === undefined;
+	    const hasFilter = selectedValues !== undefined;
 	    // 所有选项值，用于全选态排除
 	    const allValues = facet.options.map(o => String(o.value));
 
@@ -238,15 +239,15 @@ export default function AlertFeed() {
 	          <Space size={6}>
 	            <span onClick={(e) => { e.stopPropagation(); selectAll(facet.id); }}
 	              style={{
-	                fontSize: 10, color: selectedValues.length > 0 ? '#fa8c16' : '#bbb',
-	                cursor: selectedValues.length > 0 ? 'pointer' : 'default',
+	                fontSize: 10, color: hasFilter ? '#fa8c16' : '#bbb',
+	                cursor: hasFilter ? 'pointer' : 'default',
 	                fontWeight: 600, userSelect: 'none',
 	              }}
 	            >All</span>
 	            <span onClick={(e) => { e.stopPropagation(); selectAll(facet.id); }}
 	              style={{
-	                fontSize: 10, color: selectedValues.length > 0 ? '#999' : '#ccc',
-	                cursor: selectedValues.length > 0 ? 'pointer' : 'default',
+	                fontSize: 10, color: hasFilter ? '#999' : '#ccc',
+	                cursor: hasFilter ? 'pointer' : 'default',
 	                fontWeight: 500, userSelect: 'none',
 	              }}
 	            >Clear</span>
@@ -255,9 +256,9 @@ export default function AlertFeed() {
 	        <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
 	          {facet.options.map(opt => {
 	            const valueStr = String(opt.value);
-	            const isSelected = isAllMode || selectedValues.includes(valueStr);
+	            const isSelected = isAllMode || selectedValues?.includes(valueStr);
 	            // 非全选模式下，该项是唯一选中 → 显示 All
-	            const isExclusive = !isAllMode && selectedValues.length === 1 && selectedValues.includes(valueStr);
+	            const isExclusive = !isAllMode && selectedValues?.length === 1 && selectedValues?.includes(valueStr);
 
 	            return (
 	              <div
