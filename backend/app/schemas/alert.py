@@ -48,6 +48,9 @@ class AlertDto(BaseModel):
     tags: list = []
     enrich_fields: dict = {}
     assignee: str = ""
+    silenced: bool = False
+    inhibited: bool = False
+    muted: bool = False
     dismissed: bool = False
     dismiss_reason: str = ""
     dismiss_until: Optional[datetime] = None

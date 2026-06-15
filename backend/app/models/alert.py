@@ -41,6 +41,10 @@ class Alert(Base):
     enrich_fields = Column(JSON, default=dict)
     assignee = Column(String(200), default="")
 
+    silenced = Column(Boolean, default=False)
+    inhibited = Column(Boolean, default=False)
+    muted = Column(Boolean, default=False)
+
     dismissed = Column(Boolean, default=False, index=True)
     dismiss_reason = Column(Text, default="")
     dismiss_until = Column(DateTime, nullable=True)

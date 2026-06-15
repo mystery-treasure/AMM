@@ -25,13 +25,14 @@ const { Text, Paragraph } = Typography;
 const { RangePicker } = DatePicker;
 
 /** 构建 AlertManager UI 直链，通过 filter 精确定位到这一条告警 */
-function buildAmUrl(alertName: string, labels: Record<string, string>): string {
-  const parts = [`alertname="${alertName}"`];
-  for (const [k, v] of Object.entries(labels || {})) {
+function buildAmUrl(alert: Alert): string {
+  const parts = [`alertname="${alert.name}"`];
+  for (const [k, v] of Object.entries(alert.labels || {})) {
     if (k !== 'alertname') parts.push(`${k}="${v}"`);
   }
   const filter = `{${parts.join(', ')}}`;
-  return `https://am.kazelab.top/#/alerts?silenced=true&inhibited=true&muted=true&active=true&filter=${encodeURIComponent(filter)}`;
+  const amActive = alert.status === 'firing' || alert.status === 'pending';
+  return `https://am.kazelab.top/#/alerts?silenced=${alert.silenced || false}&inhibited=${alert.inhibited || false}&muted=${alert.muted || false}&active=${amActive}&filter=${encodeURIComponent(filter)}`;
 }
 
 export default function AlertFeed() {
@@ -171,7 +172,7 @@ export default function AlertFeed() {
         )}
         <Tooltip title="Open in AlertManager">
           <Button type="text" size="small" icon={<WarningOutlined />}
-            onClick={() => window.open(buildAmUrl(record.name, record.labels), '_blank')} />
+            onClick={() => window.open(buildAmUrl(record), '_blank')} />
         </Tooltip>
         <Tooltip title={record.notes?.length ? 'Edit Note' : 'Add Note'}>
           <Button type="text" size="small"

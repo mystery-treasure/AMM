@@ -26,6 +26,9 @@ export interface Alert {
   tags: string[];
   enrich_fields: Record<string, any>;
   assignee: string;
+  silenced: boolean;
+  inhibited: boolean;
+  muted: boolean;
   dismissed: boolean;
   dismiss_reason: string;
   dismiss_until: string | null;

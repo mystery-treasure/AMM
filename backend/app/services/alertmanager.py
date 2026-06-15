@@ -52,6 +52,7 @@ def _parse_am_alert(am_alert: dict) -> dict:
     """Parse AlertManager alert format into our model"""
     labels = am_alert.get("labels", {})
     annotations = am_alert.get("annotations", {})
+    am_status = am_alert.get("status", {})
 
     # Determine severity from labels
     severity_str = labels.get("severity", labels.get("alertname", "info"))
@@ -59,7 +60,7 @@ def _parse_am_alert(am_alert: dict) -> dict:
     return {
         "name": labels.get("alertname", annotations.get("summary", "Unknown Alert")),
         "fingerprint": am_alert.get("fingerprint", ""),
-        "status": _map_status(am_alert.get("status", "firing")),
+        "status": _map_status(am_status if isinstance(am_status, dict) else am_alert.get("status", "firing")),
         "severity": _map_severity(severity_str, labels),
         "source": "alertmanager",
         "source_type": "alertmanager",
@@ -70,6 +71,9 @@ def _parse_am_alert(am_alert: dict) -> dict:
         "service": labels.get("service", labels.get("job", "")),
         "labels": labels,
         "tags": list(labels.keys()) if labels else [],
+        "silenced": bool(am_status.get("silencedBy", [])) if isinstance(am_status, dict) else False,
+        "inhibited": bool(am_status.get("inhibitedBy", [])) if isinstance(am_status, dict) else False,
+        "muted": bool(am_status.get("mutedBy", [])) if isinstance(am_status, dict) else False,
     }
 
 
@@ -142,6 +146,9 @@ def process_am_webhook(payload: dict):
                 alert.message = parsed["message"]
                 alert.description = parsed["description"]
                 alert.url = _rewrite_url(parsed["url"])
+                alert.silenced = parsed.get("silenced", False)
+                alert.inhibited = parsed.get("inhibited", False)
+                alert.muted = parsed.get("muted", False)
                 if status == AlertStatusEnum.RESOLVED:
                     alert.status = AlertStatusEnum.RESOLVED
                 elif alert.status == AlertStatusEnum.RESOLVED and status == AlertStatusEnum.FIRING:
@@ -162,6 +169,9 @@ def process_am_webhook(payload: dict):
                     service=parsed["service"],
                     labels=parsed["labels"],
                     tags=parsed["tags"],
+                    silenced=parsed.get("silenced", False),
+                    inhibited=parsed.get("inhibited", False),
+                    muted=parsed.get("muted", False),
                     last_received=datetime.now(timezone.utc),
                 )
                 db.add(alert)
@@ -207,6 +217,9 @@ async def pull_alertmanager(alerts_url: str, timeout: int = 10) -> int:
                 alert.message = parsed["message"]
                 alert.description = parsed["description"]
                 alert.url = _rewrite_url(parsed["url"])
+                alert.silenced = parsed.get("silenced", False)
+                alert.inhibited = parsed.get("inhibited", False)
+                alert.muted = parsed.get("muted", False)
             else:
                 alert = Alert(
                     id=str(uuid.uuid4()),
@@ -221,6 +234,9 @@ async def pull_alertmanager(alerts_url: str, timeout: int = 10) -> int:
                     url=_rewrite_url(parsed["url"]),
                     environment=parsed["environment"],
                     service=parsed["service"],
+                    silenced=parsed.get("silenced", False),
+                    inhibited=parsed.get("inhibited", False),
+                    muted=parsed.get("muted", False),
                     labels=parsed["labels"],
                     tags=parsed["tags"],
                     last_received=datetime.now(timezone.utc),
