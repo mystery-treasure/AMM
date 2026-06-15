@@ -40,22 +40,19 @@ export default function AlertFeed() {
   const [activeFilters, setActiveFilters] = useState<Record<string, string[]>>({});
   const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs] | null>(null);
 
-  const finalQuery = useMemo<AlertQuery>(() => {
-    // Helper: pass array through if key exists in activeFilters, otherwise undefined
-    const f = (key: string): string[] | undefined => {
-      const v = activeFilters[key];
-      return v !== undefined ? v : undefined;
-    };
-    return {
-      ...query,
-      search: searchText || undefined,
-      severity: f('severity'),
-      status: f('status'),
-      source: f('source'),
-      date_from: dateRange?.[0]?.toISOString(),
-      date_to: dateRange?.[1]?.toISOString(),
-    };
-  }, [query, searchText, activeFilters, dateRange]);
+	  const finalQuery = useMemo<AlertQuery>(() => ({
+	    ...query,
+	    search: searchText || undefined,
+	    severity: activeFilters["severity"] !== undefined ? activeFilters["severity"] : undefined,
+	    status: activeFilters["status"] !== undefined ? activeFilters["status"] : undefined,
+	    source: activeFilters["source"] !== undefined ? activeFilters["source"] : undefined,
+	    date_from: dateRange?.[0]?.toISOString(),
+	    date_to: dateRange?.[1]?.toISOString(),
+	  }), [query, searchText, activeFilters, dateRange]);
+
+	  const { data, isLoading, refetch } = useAlerts(finalQuery);
+	  const { data: facets } = useAlertFacets();
+	  const { data: stats } = useAlertStats();
   const dismissMutation = useDismissAlert();
   const batchDismissMutation = useBatchDismissAlerts();
   const updateStatusMutation = useUpdateAlertStatus();
