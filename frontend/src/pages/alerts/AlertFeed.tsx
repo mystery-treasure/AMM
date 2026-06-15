@@ -102,6 +102,12 @@ export default function AlertFeed() {
     setQuery(prev => ({ ...prev, page: 1 }));
   }, []);
 
+  // "Clear" - deselect all values in this facet (set to empty, matching nothing)
+  const clearFacet = useCallback((facetId: string) => {
+    setActiveFilters(prev => ({ ...prev, [facetId]: [] }));
+    setQuery(prev => ({ ...prev, page: 1 }));
+  }, []);
+
   const clearFilters = useCallback(() => {
     setActiveFilters({});
     setSearchText('');
@@ -244,10 +250,10 @@ export default function AlertFeed() {
 	                fontWeight: 600, userSelect: 'none',
 	              }}
 	            >All</span>
-	            <span onClick={(e) => { e.stopPropagation(); selectAll(facet.id); }}
+	            <span onClick={(e) => { e.stopPropagation(); clearFacet(facet.id); }}
 	              style={{
-	                fontSize: 10, color: hasFilter ? '#999' : '#ccc',
-	                cursor: hasFilter ? 'pointer' : 'default',
+	                fontSize: 10, color: '#999',
+	                cursor: 'pointer',
 	                fontWeight: 500, userSelect: 'none',
 	              }}
 	            >Clear</span>
@@ -388,8 +394,16 @@ export default function AlertFeed() {
       <div style={{ display: 'flex', height: 'calc(100vh - 240px)' }}>
         {/* Left facet panel */}
         <div style={{ width: 220, minWidth: 200, borderRight: '1px solid #f0f0f0', padding: '12px 14px', overflowY: 'auto', background: '#fafafa' }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: '#999', marginBottom: 12, textTransform: 'uppercase', letterSpacing: 1 }}>
-            <FilterOutlined /> 过滤器
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: '#999', textTransform: 'uppercase', letterSpacing: 1 }}>
+              <FilterOutlined /> 过滤器
+            </span>
+            <span onClick={clearFilters}
+              style={{
+                fontSize: 10, color: '#999', cursor: 'pointer',
+                fontWeight: 500, userSelect: 'none',
+              }}
+            >清除过滤</span>
           </div>
           {facets?.map(facet => <FacetPanel key={facet.id} facet={facet} />)}
           {(!facets || facets.length === 0) && <Text type="secondary" style={{ fontSize: 12 }}>暂无数据</Text>}

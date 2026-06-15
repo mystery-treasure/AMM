@@ -442,9 +442,8 @@ def get_alert_stats(
 @router.post("/webhook/alertmanager")
 def webhook_alertmanager(
     payload: dict,
-    current_user: User = Depends(get_current_user),
 ):
-    """接收 AlertManager webhook 推送"""
+    """接收 AlertManager webhook 推送 (public, no auth required)"""
     from app.services.alertmanager import process_am_webhook
     try:
         count = process_am_webhook(payload)
