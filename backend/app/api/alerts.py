@@ -353,21 +353,17 @@ def get_alert_facets(
         ]
     ))
 
-    # Dismissed facet
-    dismissed_query = db.query(
-        Alert.dismissed, func.count(Alert.id)
-    ).group_by(Alert.dismissed).all()
+    # Dismissed facet - always return both options
+    dismissed_counts = dict(
+        db.query(Alert.dismissed, func.count(Alert.id)).group_by(Alert.dismissed).all()
+    )
     facets.append(FacetDto(
         id="dismissed",
         name="是否关闭",
         property_path="dismissed",
         options=[
-            FacetOptionDto(
-                label="已关闭" if d else "活跃",
-                value=str(d).lower(),
-                count=c
-            )
-            for d, c in dismissed_query
+            FacetOptionDto(label="已关闭", value="true", count=dismissed_counts.get(True, 0)),
+            FacetOptionDto(label="活跃", value="false", count=dismissed_counts.get(False, 0)),
         ]
     ))
 
