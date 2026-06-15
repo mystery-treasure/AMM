@@ -40,20 +40,22 @@ export default function AlertFeed() {
   const [activeFilters, setActiveFilters] = useState<Record<string, string[]>>({});
   const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs] | null>(null);
 
-  // Map our filter keys to query params
-  const finalQuery = useMemo<AlertQuery>(() => ({
-    ...query,
-    search: searchText || undefined,
-    severity: activeFilters['severity']?.length ? activeFilters['severity'] : undefined,
-    status: activeFilters['status']?.length ? activeFilters['status'] : undefined,
-    source: activeFilters['source']?.length ? activeFilters['source'] : undefined,
-    date_from: dateRange?.[0]?.toISOString(),
-    date_to: dateRange?.[1]?.toISOString(),
-  }), [query, searchText, activeFilters, dateRange]);
-
-  const { data, isLoading, refetch } = useAlerts(finalQuery);
-  const { data: facets } = useAlertFacets();
-  const { data: stats } = useAlertStats();
+  const finalQuery = useMemo<AlertQuery>(() => {
+    // Helper: pass array through if key exists in activeFilters, otherwise undefined
+    const f = (key: string): string[] | undefined => {
+      const v = activeFilters[key];
+      return v !== undefined ? v : undefined;
+    };
+    return {
+      ...query,
+      search: searchText || undefined,
+      severity: f('severity'),
+      status: f('status'),
+      source: f('source'),
+      date_from: dateRange?.[0]?.toISOString(),
+      date_to: dateRange?.[1]?.toISOString(),
+    };
+  }, [query, searchText, activeFilters, dateRange]);
   const dismissMutation = useDismissAlert();
   const batchDismissMutation = useBatchDismissAlerts();
   const updateStatusMutation = useUpdateAlertStatus();
@@ -101,6 +103,12 @@ export default function AlertFeed() {
     });
     setQuery(prev => ({ ...prev, page: 1 }));
   }, []);
+
+	  // "Clear" - uncheck all items in this facet (show nothing from this category)
+	  const selectNone = useCallback((facetId: string) => {
+	    setActiveFilters(prev => ({ ...prev, [facetId]: [] }));
+	    setQuery(prev => ({ ...prev, page: 1 }));
+	  }, []);
 
   const clearFilters = useCallback(() => {
     setActiveFilters({});
@@ -243,7 +251,7 @@ export default function AlertFeed() {
 	                fontWeight: 600, userSelect: 'none',
 	              }}
 	            >All</span>
-	            <span onClick={(e) => { e.stopPropagation(); selectAll(facet.id); }}
+	            <span onClick={(e) => { e.stopPropagation(); selectNone(facet.id); }}
 	              style={{
 	                fontSize: 10, color: selectedValues.length > 0 ? '#999' : '#ccc',
 	                cursor: selectedValues.length > 0 ? 'pointer' : 'default',
