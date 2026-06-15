@@ -37,7 +37,10 @@ export default function AlertFeed() {
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
 
   // activeFilters: key=facetId, value=selected option values array
-  const [activeFilters, setActiveFilters] = useState<Record<string, string[]>>({});
+  // dismissed 默认只勾"活跃"（布尔值不能与普通多选同模型）
+  const [activeFilters, setActiveFilters] = useState<Record<string, string[]>>({
+    dismissed: ['false'],
+  });
   const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs] | null>(null);
 
   // Map our filter keys to query params
@@ -49,7 +52,12 @@ export default function AlertFeed() {
     source: activeFilters['source'] !== undefined ? activeFilters['source'] : undefined,
     environment: activeFilters['environment'] !== undefined ? activeFilters['environment'] : undefined,
     service: activeFilters['service'] !== undefined ? activeFilters['service'] : undefined,
-    dismissed: activeFilters['dismissed'] !== undefined ? activeFilters['dismissed'][0] === 'true' : undefined,
+    dismissed: (
+      activeFilters['dismissed'] === undefined ? undefined :
+      activeFilters['dismissed'].length === 0 ? undefined :
+      activeFilters['dismissed'].includes('true') && activeFilters['dismissed'].includes('false') ? undefined :
+      activeFilters['dismissed'][0] === 'true'
+    ),
     date_from: dateRange?.[0]?.toISOString(),
     date_to: dateRange?.[1]?.toISOString(),
   }), [query, searchText, activeFilters, dateRange]);
@@ -112,7 +120,7 @@ export default function AlertFeed() {
   }, []);
 
   const clearFilters = useCallback(() => {
-    setActiveFilters({});
+    setActiveFilters({ dismissed: ['false'] });
     setSearchText('');
     setDateRange(null);
     setQuery(prev => ({ ...prev, page: 1 }));
