@@ -23,6 +23,24 @@ class Settings(BaseSettings):
         "https://am-manager.hms.lan",
     ]
 
+    # Provisioned datasources — 启动时自动同步到 DB
+    DATASOURCES: list[dict] = [
+        {
+            "name": "alertmanager",
+            "source_type": "alertmanager",
+            "description": "AlertManager (Prometheus 告警)",
+            "config": {"url": "http://192.168.31.241:9093"},
+            "is_enabled": True,
+        },
+        {
+            "name": "prometheus",
+            "source_type": "prometheus",
+            "description": "Prometheus 时序库",
+            "config": {"url": "http://192.168.31.71:9090"},
+            "is_enabled": True,
+        },
+    ]
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"

@@ -14,11 +14,57 @@ async def lifespan(app: FastAPI):
     # Startup
     init_db()
     _seed_default_data()
+    _sync_datasources()
     print(f"  AM Manager API 启动成功!")
     print(f"  文档地址: http://localhost:8000/docs")
     yield
     # Shutdown
     pass
+
+
+def _sync_datasources():
+    """同步配置文件中的datasource到DB（配置即真相）"""
+    from app.core.database import SessionLocal
+    from app.models.datasource import DataSource
+    from datetime import datetime, timezone
+
+    db = SessionLocal()
+    try:
+        configured_names = {ds["name"] for ds in settings.DATASOURCES}
+        existing = {ds.name: ds for ds in db.query(DataSource).all()}
+
+        for ds_config in settings.DATASOURCES:
+            if ds_config["name"] in existing:
+                # 更新已有
+                ds = existing[ds_config["name"]]
+                ds.source_type = ds_config["source_type"]
+                ds.description = ds_config.get("description", "")
+                ds.config = ds_config.get("config", {})
+                ds.is_enabled = ds_config.get("is_enabled", True)
+            else:
+                # 新建
+                ds = DataSource(
+                    name=ds_config["name"],
+                    source_type=ds_config["source_type"],
+                    description=ds_config.get("description", ""),
+                    config=ds_config.get("config", {}),
+                    is_enabled=ds_config.get("is_enabled", True),
+                    status="disconnected",
+                )
+                db.add(ds)
+
+        # 删除配置文件中已移除的
+        for name, ds in existing.items():
+            if name not in configured_names:
+                db.delete(ds)
+
+        db.commit()
+        print(f"  Datasources synced: {len(settings.DATASOURCES)} configured")
+    except Exception as e:
+        db.rollback()
+        print(f"  Datasource sync failed: {e}")
+    finally:
+        db.close()
 
 
 def _seed_default_data():
