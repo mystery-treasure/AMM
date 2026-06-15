@@ -31,7 +31,7 @@ function buildAmUrl(alertName: string, labels: Record<string, string>): string {
     if (k !== 'alertname') parts.push(`${k}="${v}"`);
   }
   const filter = `{${parts.join(', ')}}`;
-  return `https://am.kazelab.top/#/alerts?silenced=false&inhibited=false&muted=false&active=true&filter=${encodeURIComponent(filter)}`;
+  return `https://am.kazelab.top/#/alerts?silenced=true&inhibited=true&muted=true&active=true&filter=${encodeURIComponent(filter)}`;
 }
 
 export default function AlertFeed() {
