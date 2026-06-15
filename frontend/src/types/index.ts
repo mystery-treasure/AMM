@@ -48,8 +48,8 @@ export interface AlertQuery {
   status?: string[];
   source?: string[];
   dismissed?: boolean;
-  environment?: string;
-  service?: string;
+  environment?: string[];
+  service?: string[];
   date_from?: string;
   date_to?: string;
   page: number;

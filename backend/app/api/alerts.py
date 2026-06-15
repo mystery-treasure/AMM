@@ -136,11 +136,17 @@ def query_alerts(
     if query.dismissed is not None:
         base_q = base_q.filter(Alert.dismissed == query.dismissed)
 
-    if query.environment:
-        base_q = base_q.filter(Alert.environment == query.environment)
+    if query.environment is not None:
+        if not query.environment:
+            base_q = base_q.filter(False)
+        else:
+            base_q = base_q.filter(Alert.environment.in_(query.environment))
 
-    if query.service:
-        base_q = base_q.filter(Alert.service == query.service)
+    if query.service is not None:
+        if not query.service:
+            base_q = base_q.filter(False)
+        else:
+            base_q = base_q.filter(Alert.service.in_(query.service))
 
     if query.date_from:
         base_q = base_q.filter(Alert.last_received >= query.date_from)

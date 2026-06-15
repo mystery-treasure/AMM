@@ -47,6 +47,9 @@ export default function AlertFeed() {
     severity: activeFilters['severity'] !== undefined ? activeFilters['severity'] : undefined,
     status: activeFilters['status'] !== undefined ? activeFilters['status'] : undefined,
     source: activeFilters['source'] !== undefined ? activeFilters['source'] : undefined,
+    environment: activeFilters['environment'] !== undefined ? activeFilters['environment'] : undefined,
+    service: activeFilters['service'] !== undefined ? activeFilters['service'] : undefined,
+    dismissed: activeFilters['dismissed'] !== undefined ? activeFilters['dismissed'][0] === 'true' : undefined,
     date_from: dateRange?.[0]?.toISOString(),
     date_to: dateRange?.[1]?.toISOString(),
   }), [query, searchText, activeFilters, dateRange]);
@@ -71,7 +74,7 @@ export default function AlertFeed() {
       if (current === undefined) {
         // 全选态 → 排除该项，把其余全部加入 filter
         const excluded = allValues.filter(v => v !== value);
-        if (excluded.length === 0) return prev; // 只有一项，不能排除
+        if (excluded.length === 0) return { ...prev, [facetId]: [] }; // 全部排除 = 无匹配
         return { ...prev, [facetId]: excluded };
       }
       // 过滤态 → 正常 toggle
@@ -297,24 +300,27 @@ export default function AlertFeed() {
 	                  </span>
 	                </div>
 
-	                {/* Count → hover 换 Only/All */}
-	                <span
-	                  style={{ flexShrink: 0, fontSize: 11, color: '#999', minWidth: 36, textAlign: 'right', cursor: 'default' }}
-	                  onMouseEnter={e => {
-	                    (e.currentTarget.firstChild as HTMLElement).style.display = 'none';
-	                    (e.currentTarget.lastChild as HTMLElement).style.display = 'inline';
-	                  }}
-	                  onMouseLeave={e => {
-	                    (e.currentTarget.firstChild as HTMLElement).style.display = 'inline';
-	                    (e.currentTarget.lastChild as HTMLElement).style.display = 'none';
-	                  }}
-	                >
-	                  <span>{opt.count}</span>
-	                  <span
-	                    onClick={(e) => { e.stopPropagation(); isExclusive ? selectAll(facet.id) : selectOnly(facet.id, valueStr); }}
-	                    style={{ color: '#fa8c16', cursor: 'pointer', fontWeight: 600, display: 'none' }}
-	                  >{isExclusive ? 'All' : 'Only'}</span>
-	                </span>
+				{/* Count → hover 换 Only (仅非唯一选中时忽略) */}
+				<span
+				  style={{ flexShrink: 0, fontSize: 11, color: '#999', minWidth: 36, textAlign: 'right', cursor: 'default' }}
+				  onMouseEnter={e => {
+					if (isExclusive) return;
+					(e.currentTarget.firstChild as HTMLElement).style.display = 'none';
+					(e.currentTarget.lastChild as HTMLElement).style.display = 'inline';
+				  }}
+				  onMouseLeave={e => {
+					(e.currentTarget.firstChild as HTMLElement).style.display = 'inline';
+					(e.currentTarget.lastChild as HTMLElement).style.display = 'none';
+				  }}
+				>
+				  <span>{opt.count}</span>
+				  {!isExclusive && (
+					<span
+					  onClick={(e) => { e.stopPropagation(); selectOnly(facet.id, valueStr); }}
+					  style={{ color: '#fa8c16', cursor: 'pointer', fontWeight: 600, display: 'none' }}
+					>Only</span>
+				  )}
+				</span>
 	              </div>
 	            );
 	          })}

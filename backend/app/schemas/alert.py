@@ -108,8 +108,8 @@ class AlertQueryRequest(BaseModel):
     status: Optional[list[str]] = None
     source: Optional[list[str]] = None
     dismissed: Optional[bool] = None
-    environment: Optional[str] = None
-    service: Optional[str] = None
+    environment: Optional[list[str]] = None
+    service: Optional[list[str]] = None
     date_from: Optional[datetime] = None
     date_to: Optional[datetime] = None
     page: int = Field(default=1, ge=1)
