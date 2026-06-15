@@ -30,9 +30,15 @@ function buildGrafanaUrl(promUrl: string): string | null {
     const u = new URL(promUrl);
     const expr = u.searchParams.get('g0.expr');
     if (!expr) return null;
-    // Grafana Explore URL: left = [from, to, datasourceName, {expr, refId}]
-    const left = JSON.stringify(['now-1h', 'now', 'Prometheus', { expr, refId: 'A' }]);
-    return `https://grafana.kazelab.top/explore?orgId=1&left=${encodeURIComponent(left)}`;
+    // Grafana v11+ Explore URL 使用 schemaVersion + panes
+    const panes = {
+      abc: {
+        datasource: 'prometheus',
+        queries: [{ refId: 'A', expr }],
+        range: { from: 'now-1h', to: 'now' },
+      },
+    };
+    return `https://grafana.kazelab.top/explore?schemaVersion=1&panes=${encodeURIComponent(JSON.stringify(panes))}`;
   } catch {
     return null;
   }
