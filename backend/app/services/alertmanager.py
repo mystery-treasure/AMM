@@ -5,6 +5,7 @@ AlertManager 集成服务
 2. Pull - 定时拉取 AlertManager API
 """
 import logging
+import re
 import httpx
 from datetime import datetime, timezone
 from typing import Optional
@@ -16,6 +17,26 @@ import uuid
 import hashlib
 
 logger = logging.getLogger(__name__)
+
+# URL 重写规则: 将 AlertManager 内部地址替换为外部可访问地址
+# 格式: (正则匹配, 替换目标)
+URL_REWRITE_RULES = [
+    # Prometheus: http://<any-host>:9090/... → https://prometheus.kazelab.top/...
+    (re.compile(r'https?://[^/]+:9090'), 'https://prometheus.kazelab.top'),
+    # Grafana: http://<any-host>:3001/... → https://grafana.kazelab.top/...
+    (re.compile(r'https?://[^/]+:3001'), 'https://grafana.kazelab.top'),
+    # AlertManager: http://<any-host>:9093/... → https://prometheus.kazelab.top/...
+    (re.compile(r'https?://[^/]+:9093'), 'https://prometheus.kazelab.top'),
+]
+
+
+def _rewrite_url(url: str) -> str:
+    """将内部 URL 重写为外部可访问地址"""
+    if not url:
+        return url
+    for pattern, replacement in URL_REWRITE_RULES:
+        url = pattern.sub(replacement, url)
+    return url
 
 # AlertManager severity mapping
 AM_SEVERITY_MAP = {
@@ -120,6 +141,7 @@ def process_am_webhook(payload: dict):
                 alert.labels = parsed["labels"]
                 alert.message = parsed["message"]
                 alert.description = parsed["description"]
+                alert.url = _rewrite_url(parsed["url"])
                 if status == AlertStatusEnum.RESOLVED:
                     alert.status = AlertStatusEnum.RESOLVED
                 elif alert.status == AlertStatusEnum.RESOLVED and status == AlertStatusEnum.FIRING:
@@ -135,7 +157,7 @@ def process_am_webhook(payload: dict):
                     source_type=parsed["source_type"],
                     message=parsed["message"],
                     description=parsed["description"],
-                    url=parsed["url"],
+                    url=_rewrite_url(parsed["url"]),
                     environment=parsed["environment"],
                     service=parsed["service"],
                     labels=parsed["labels"],
@@ -184,6 +206,7 @@ async def pull_alertmanager(alerts_url: str, timeout: int = 10) -> int:
                 alert.labels = parsed["labels"]
                 alert.message = parsed["message"]
                 alert.description = parsed["description"]
+                alert.url = _rewrite_url(parsed["url"])
             else:
                 alert = Alert(
                     id=str(uuid.uuid4()),
@@ -195,7 +218,7 @@ async def pull_alertmanager(alerts_url: str, timeout: int = 10) -> int:
                     source_type=parsed["source_type"],
                     message=parsed["message"],
                     description=parsed["description"],
-                    url=parsed["url"],
+                    url=_rewrite_url(parsed["url"]),
                     environment=parsed["environment"],
                     service=parsed["service"],
                     labels=parsed["labels"],
