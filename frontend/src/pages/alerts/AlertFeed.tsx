@@ -1,39 +1,33 @@
 import { useState, useCallback, useMemo } from 'react';
 import {
   Table, Card, Input, Button, Space, Tag, DatePicker,
-  Popconfirm, Tooltip, Drawer, Descriptions, Typography, Empty, Statistic, Modal,
+  Tooltip, Drawer, Descriptions, Typography, Empty, Statistic,
 } from 'antd';
 import {
   SearchOutlined, ReloadOutlined, ClearOutlined,
   ExclamationCircleOutlined, FilterOutlined,
-  MinusCircleOutlined,
-  ExpandAltOutlined, LinkOutlined, CodeOutlined, FormOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import type { TableRowSelection } from 'antd/es/table/interface';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 
-import { useAlerts, useAlertFacets, useAlertStats, useDismissAlert, useBatchDismissAlerts, useUpdateAlertStatus, useAddAlertNote } from '../../hooks/useAlerts';
+import {
+  useAlerts, useAlertFacets, useAlertStats,
+  useAddAlertNote,
+} from '../../hooks/useAlerts';
 import SeverityTag, { severityColor } from '../../components/SeverityTag';
 import StatusTag from '../../components/StatusTag';
+import {
+  AlertMenu, DismissModal, ChangeStatusModal,
+  ViewAlertModal, RunWorkflowModal, BatchActions,
+} from '../../components/alert-actions';
 import type { Alert, AlertQuery, Facet, AlertStatus, AlertSeverity } from '../../types';
 
 dayjs.extend(relativeTime);
 
 const { Text, Paragraph } = Typography;
 const { RangePicker } = DatePicker;
-
-/** 构建 AlertManager UI 直链，通过 filter 精确定位到这一条告警 */
-function buildAmUrl(alert: Alert): string {
-  const parts = [`alertname="${alert.name}"`];
-  for (const [k, v] of Object.entries(alert.labels || {})) {
-    if (k !== 'alertname') parts.push(`${k}="${v}"`);
-  }
-  const filter = `{${parts.join(', ')}}`;
-  const amActive = alert.status === 'firing' || alert.status === 'pending';
-  return `https://am.kazelab.top/#/alerts?silenced=${alert.silenced || false}&inhibited=${alert.inhibited || false}&muted=${alert.muted || false}&active=${amActive}&filter=${encodeURIComponent(filter)}`;
-}
 
 export default function AlertFeed() {
   const [query, setQuery] = useState<AlertQuery>({
@@ -44,17 +38,20 @@ export default function AlertFeed() {
   const [drawerAlert, setDrawerAlert] = useState<Alert | null>(null);
   const [noteModal, setNoteModal] = useState<{ open: boolean; fingerprint: string }>({ open: false, fingerprint: '' });
   const [noteContent, setNoteContent] = useState('');
-  const [payloadModal, setPayloadModal] = useState<Alert | null>(null);
+  const [payloadAlert, setPayloadAlert] = useState<Alert | null>(null);
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
 
-  // activeFilters: key=facetId, value=selected option values array
-  // dismissed 默认只勾"活跃"（布尔值不能与普通多选同模型）
+  // --- Modals state ---
+  const [dismissTarget, setDismissTarget] = useState<Alert | Alert[] | null>(null);
+  const [changeStatusTarget, setChangeStatusTarget] = useState<Alert | Alert[] | null>(null);
+  const [runWorkflowTarget, setRunWorkflowTarget] = useState<Alert | Alert[] | null>(null);
+
+  // activeFilters
   const [activeFilters, setActiveFilters] = useState<Record<string, string[]>>({
     dismissed: ['false'],
   });
   const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs] | null>(null);
 
-  // Map our filter keys to query params
   const finalQuery = useMemo<AlertQuery>(() => ({
     ...query,
     search: searchText || undefined,
@@ -65,7 +62,7 @@ export default function AlertFeed() {
     service: activeFilters['service'] !== undefined ? activeFilters['service'] : undefined,
     dismissed: (
       activeFilters['dismissed'] === undefined ? undefined :
-      activeFilters['dismissed'].length === 0 ? true :  // 活跃被取消 → 只看已关闭
+      activeFilters['dismissed'].length === 0 ? true :
       activeFilters['dismissed'].includes('true') && activeFilters['dismissed'].includes('false') ? undefined :
       activeFilters['dismissed'][0] === 'true'
     ),
@@ -76,45 +73,40 @@ export default function AlertFeed() {
   const { data, isLoading, refetch } = useAlerts(finalQuery);
   const { data: facets } = useAlertFacets();
   const { data: stats } = useAlertStats();
-  const dismissMutation = useDismissAlert();
-  const batchDismissMutation = useBatchDismissAlerts();
-  const updateStatusMutation = useUpdateAlertStatus();
   const addNoteMutation = useAddAlertNote();
 
   const alerts = data?.items || [];
   const total = data?.total || 0;
 
-  // Toggle a facet value:
-  // - 全选态: 点击 X → 排除 X（其余全部纳入 filter）
-  // - 过滤态: 点击 X → 正常勾选/取消切换
+  const selectedAlerts = useMemo(() => {
+    return alerts.filter(a => selectedRowKeys.includes(a.fingerprint));
+  }, [alerts, selectedRowKeys]);
+
+  // Toggle a facet value
   const toggleFacet = useCallback((facetId: string, value: string, allValues: string[]) => {
     setActiveFilters(prev => {
-      const current = prev[facetId]; // undefined=全选态, []/[...]=过滤态
+      const current = prev[facetId];
       if (current === undefined) {
-        // 全选态 → 排除该项，把其余全部加入 filter
         const excluded = allValues.filter(v => v !== value);
-        if (excluded.length === 0) return { ...prev, [facetId]: [] }; // 全部排除 = 无匹配
+        if (excluded.length === 0) return { ...prev, [facetId]: [] };
         return { ...prev, [facetId]: excluded };
       }
-      // 过滤态 → 正常 toggle
       const next = current.includes(value)
         ? current.filter(v => v !== value)
         : [...current, value];
       const newFilters = { ...prev };
       if (next.length > 0) newFilters[facetId] = next;
-      else newFilters[facetId] = []; // 全部取消 → 空数组，不回到全选
+      else newFilters[facetId] = [];
       return newFilters;
     });
     setQuery(prev => ({ ...prev, page: 1 }));
   }, []);
 
-  // "Only" - exclusive select within THIS facet only (clears other values in same facet)
   const selectOnly = useCallback((facetId: string, value: string) => {
     setActiveFilters(prev => ({ ...prev, [facetId]: [value] }));
     setQuery(prev => ({ ...prev, page: 1 }));
   }, []);
 
-  // "All" - clear this facet filter entirely (show all values for this facet)
   const selectAll = useCallback((facetId: string) => {
     setActiveFilters(prev => {
       const newFilters = { ...prev };
@@ -124,7 +116,6 @@ export default function AlertFeed() {
     setQuery(prev => ({ ...prev, page: 1 }));
   }, []);
 
-  // "Clear" - deselect all values in this facet (set to empty, matching nothing)
   const clearFacet = useCallback((facetId: string) => {
     setActiveFilters(prev => ({ ...prev, [facetId]: [] }));
     setQuery(prev => ({ ...prev, page: 1 }));
@@ -137,7 +128,6 @@ export default function AlertFeed() {
     setQuery(prev => ({ ...prev, page: 1 }));
   }, []);
 
-  // Expand row toggle
   const toggleExpand = useCallback((fingerprint: string) => {
     setExpandedRows(prev => {
       const next = new Set(prev);
@@ -147,40 +137,62 @@ export default function AlertFeed() {
     });
   }, []);
 
-  // Row action column
+  // Action callbacks
+  const handleDismiss = useCallback((alert: Alert) => {
+    // Always open DismissModal - it handles both dismiss and restore with confirmation
+    setDismissTarget(alert);
+  }, []);
+
+  const handleBatchDismiss = useCallback(() => {
+    if (selectedAlerts.length > 0) setDismissTarget(selectedAlerts);
+  }, [selectedAlerts]);
+
+  const handleChangeStatus = useCallback((alert: Alert) => {
+    setChangeStatusTarget(alert);
+  }, []);
+
+  const handleBatchChangeStatus = useCallback(() => {
+    if (selectedAlerts.length > 0) setChangeStatusTarget(selectedAlerts);
+  }, [selectedAlerts]);
+
+  const handleRunWorkflow = useCallback((alert: Alert) => {
+    setRunWorkflowTarget(alert);
+  }, []);
+
+  const handleBatchRunWorkflow = useCallback(() => {
+    if (selectedAlerts.length > 0) setRunWorkflowTarget(selectedAlerts);
+  }, [selectedAlerts]);
+
+  const handleAddNote = useCallback((alert: Alert) => {
+    setNoteModal({ open: true, fingerprint: alert.fingerprint });
+    setNoteContent(alert.notes?.[0]?.content || '');
+  }, []);
+
+  // Row action column - now uses AlertMenu
   const actionColumn: ColumnsType<Alert>[0] = {
     title: '',
     key: 'rowActions',
     width: 200,
     fixed: 'right',
     render: (_: any, record: Alert) => (
-      <div className="flex items-center gap-0" onClick={e => e.stopPropagation()}>
-        <Tooltip title="View Alert Payload">
-          <Button type="text" size="small" icon={<CodeOutlined />}
-            onClick={() => setPayloadModal(record)} />
-        </Tooltip>
-        <Tooltip title={expandedRows.has(record.fingerprint) ? 'Collapse Row' : 'Expand Row'}>
-          <Button type="text" size="small"
-            icon={<ExpandAltOutlined style={{ color: expandedRows.has(record.fingerprint) ? '#fa8c16' : undefined }} />}
-            onClick={() => toggleExpand(record.fingerprint)} />
-        </Tooltip>
-        {record.url && (
-          <Tooltip title="Open in Prometheus">
-            <Button type="text" size="small" icon={<LinkOutlined />}
-              onClick={() => window.open(record.url, '_blank')} />
-          </Tooltip>
-        )}
-        <Tooltip title="Open in AlertManager">
-          <Button type="text" size="small" icon={<WarningOutlined />}
-            onClick={() => window.open(buildAmUrl(record), '_blank')} />
-        </Tooltip>
-        <Tooltip title={record.notes?.length ? 'Edit Note' : 'Add Note'}>
-          <Button type="text" size="small"
-            icon={<FormOutlined style={{ color: record.notes?.length ? '#52c41a' : undefined }} />}
-            onClick={() => { setNoteModal({ open: true, fingerprint: record.fingerprint }); setNoteContent(record.notes?.[0]?.content || ''); }} />
-        </Tooltip>
+      <div onClick={e => e.stopPropagation()}>
+        <AlertMenu
+          alert={record}
+          expanded={expandedRows.has(record.fingerprint)}
+          onViewPayload={(a) => setPayloadAlert(a)}
+          onToggleExpand={toggleExpand}
+          onDismiss={handleDismiss}
+          onChangeStatus={handleChangeStatus}
+          onAddNote={handleAddNote}
+          onRunWorkflow={handleRunWorkflow}
+        />
       </div>
     ),
+  };
+
+  // For the drawer, we open DismissModal for both dismiss and restore
+  const handleDrawerDismiss = (alert: Alert) => {
+    setDismissTarget(alert);
   };
 
   const columns: ColumnsType<Alert> = [
@@ -249,117 +261,103 @@ export default function AlertFeed() {
     Object.keys(activeFilters).length > 0 || searchText || dateRange
   );
 
-	  // --- FacetPanel with Only/All logic ---
-	  // 核心规则:
-	  // - 同类内: 无过滤=全选(全部✓) | 单选=排他 | 多选=OR叠加
-	  // - 跨类: AND
-	  // - Only: 把当前类其他全清掉，只看这一个
-	  // - All:  当前类是唯一选中时出现，点后清空该类过滤 → 恢复全选状态
-	  const FacetPanel = ({ facet }: { facet: Facet }) => {
-	    if (!facet.options?.length) return null;
-	    const selectedValues = activeFilters[facet.id]; // undefined=全选, []/[...]=过滤
-	    // 无过滤 = 全选模式，全部视为勾选
-	    const isAllMode = selectedValues === undefined;
-	    const hasFilter = selectedValues !== undefined;
-	    // 所有选项值，用于全选态排除
-	    const allValues = facet.options.map(o => String(o.value));
+  // --- FacetPanel ---
+  const FacetPanel = ({ facet }: { facet: Facet }) => {
+    if (!facet.options?.length) return null;
+    const selectedValues = activeFilters[facet.id];
+    const isAllMode = selectedValues === undefined;
+    const hasFilter = selectedValues !== undefined;
+    const allValues = facet.options.map(o => String(o.value));
 
-	    return (
-	      <div style={{ marginBottom: 12 }}>
-	        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-	          <span style={{ fontSize: 12, fontWeight: 600, color: '#999', textTransform: 'uppercase' }}>{facet.name}</span>
-	          <Space size={6}>
-	            <span onClick={(e) => { e.stopPropagation(); selectAll(facet.id); }}
-	              style={{
-	                fontSize: 10, color: hasFilter ? '#fa8c16' : '#bbb',
-	                cursor: hasFilter ? 'pointer' : 'default',
-	                fontWeight: 600, userSelect: 'none',
-	              }}
-	            >All</span>
-	            <span onClick={(e) => { e.stopPropagation(); clearFacet(facet.id); }}
-	              style={{
-	                fontSize: 10, color: '#999',
-	                cursor: 'pointer',
-	                fontWeight: 500, userSelect: 'none',
-	              }}
-	            >Clear</span>
-	          </Space>
-	        </div>
-	        <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-	          {facet.options.map(opt => {
-	            const valueStr = String(opt.value);
-	            const isSelected = isAllMode || selectedValues?.includes(valueStr);
-	            // 非全选模式下，该项是唯一选中 → 显示 All
-	            const isExclusive = !isAllMode && selectedValues?.length === 1 && selectedValues?.includes(valueStr);
+    return (
+      <div style={{ marginBottom: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+          <span style={{ fontSize: 12, fontWeight: 600, color: '#999', textTransform: 'uppercase' }}>{facet.name}</span>
+          <Space size={6}>
+            <span onClick={(e) => { e.stopPropagation(); selectAll(facet.id); }}
+              style={{
+                fontSize: 10, color: hasFilter ? '#fa8c16' : '#bbb',
+                cursor: hasFilter ? 'pointer' : 'default',
+                fontWeight: 600, userSelect: 'none',
+              }}
+            >All</span>
+            <span onClick={(e) => { e.stopPropagation(); clearFacet(facet.id); }}
+              style={{
+                fontSize: 10, color: '#999',
+                cursor: 'pointer', fontWeight: 500, userSelect: 'none',
+              }}
+            >Clear</span>
+          </Space>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+          {facet.options.map(opt => {
+            const valueStr = String(opt.value);
+            const isSelected = isAllMode || selectedValues?.includes(valueStr);
+            const isExclusive = !isAllMode && selectedValues?.length === 1 && selectedValues?.includes(valueStr);
 
-	            return (
-	              <div
-	                key={valueStr}
-	                style={{
-	                  display: 'flex', alignItems: 'center', height: 28,
-	                  padding: '0 6px', borderRadius: 4, cursor: 'pointer',
-	                  userSelect: 'none', fontSize: 13,
-	                  transition: 'background 0.12s',
-	                }}
-	                onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#ffe7ba'; }}
-	                onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-	              >
-	                {/* Checkbox / click area */}
-	                <div
-	                  onClick={() => toggleFacet(facet.id, valueStr, allValues)}
-	                  style={{ display: 'flex', alignItems: 'center', flex: 1, minWidth: 0, gap: 4 }}
-	                >
-	                  <span style={{
-	                    display: 'inline-flex', width: 14, height: 14, borderRadius: 3,
-	                    border: isSelected ? 'none' : '1px solid #d9d9d9',
-	                    backgroundColor: isSelected ? '#fa8c16' : '#fff',
-	                    alignItems: 'center', justifyContent: 'center',
-	                    fontSize: 10, color: '#fff', flexShrink: 0,
-	                  }}>
-	                    {isSelected ? '✓' : ''}
-	                  </span>
-	                  <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#333' }}>
-	                    {opt.label}
-	                  </span>
-	                </div>
+            return (
+              <div
+                key={valueStr}
+                style={{
+                  display: 'flex', alignItems: 'center', height: 28,
+                  padding: '0 6px', borderRadius: 4, cursor: 'pointer',
+                  userSelect: 'none', fontSize: 13,
+                  transition: 'background 0.12s',
+                }}
+                onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#ffe7ba'; }}
+                onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent'; }}
+              >
+                <div
+                  onClick={() => toggleFacet(facet.id, valueStr, allValues)}
+                  style={{ display: 'flex', alignItems: 'center', flex: 1, minWidth: 0, gap: 4 }}
+                >
+                  <span style={{
+                    display: 'inline-flex', width: 14, height: 14, borderRadius: 3,
+                    border: isSelected ? 'none' : '1px solid #d9d9d9',
+                    backgroundColor: isSelected ? '#fa8c16' : '#fff',
+                    alignItems: 'center', justifyContent: 'center',
+                    fontSize: 10, color: '#fff', flexShrink: 0,
+                  }}>
+                    {isSelected ? '✓' : ''}
+                  </span>
+                  <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#333' }}>
+                    {opt.label}
+                  </span>
+                </div>
+                <span style={{ flexShrink: 0, fontSize: 11, color: '#999', minWidth: 36, textAlign: 'right', cursor: 'default' }}
+                  onMouseEnter={e => {
+                    if (isExclusive) return;
+                    (e.currentTarget.firstChild as HTMLElement).style.display = 'none';
+                    (e.currentTarget.lastChild as HTMLElement).style.display = 'inline';
+                  }}
+                  onMouseLeave={e => {
+                    (e.currentTarget.firstChild as HTMLElement).style.display = 'inline';
+                    (e.currentTarget.lastChild as HTMLElement).style.display = 'none';
+                  }}
+                >
+                  <span>{opt.count}</span>
+                  {!isExclusive && (
+                    <span onClick={(e) => { e.stopPropagation(); selectOnly(facet.id, valueStr); }}
+                      style={{ color: '#fa8c16', cursor: 'pointer', fontWeight: 600, display: 'none' }}
+                    >Only</span>
+                  )}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
 
-				{/* Count → hover 换 Only (仅非唯一选中时忽略) */}
-				<span
-				  style={{ flexShrink: 0, fontSize: 11, color: '#999', minWidth: 36, textAlign: 'right', cursor: 'default' }}
-				  onMouseEnter={e => {
-					if (isExclusive) return;
-					(e.currentTarget.firstChild as HTMLElement).style.display = 'none';
-					(e.currentTarget.lastChild as HTMLElement).style.display = 'inline';
-				  }}
-				  onMouseLeave={e => {
-					(e.currentTarget.firstChild as HTMLElement).style.display = 'inline';
-					(e.currentTarget.lastChild as HTMLElement).style.display = 'none';
-				  }}
-				>
-				  <span>{opt.count}</span>
-				  {!isExclusive && (
-					<span
-					  onClick={(e) => { e.stopPropagation(); selectOnly(facet.id, valueStr); }}
-					  style={{ color: '#fa8c16', cursor: 'pointer', fontWeight: 600, display: 'none' }}
-					>Only</span>
-				  )}
-				</span>
-	              </div>
-	            );
-	          })}
-	        </div>
-	      </div>
-	    );
-	  };
-
-  // --- Expanded row render ---
+  // --- Expanded row ---
   const expandedRowRender = (record: Alert) => (
     <div style={{ padding: '12px 16px 12px 60px', background: '#fafafa' }}>
       <Descriptions size="small" column={3} bordered>
         <Descriptions.Item label="描述" span={3}>{record.description || '-'}</Descriptions.Item>
         <Descriptions.Item label="指纹"><Text code>{record.fingerprint}</Text></Descriptions.Item>
         <Descriptions.Item label="负责人">{record.assignee || '-'}</Descriptions.Item>
-        <Descriptions.Item label="URL">{record.url ? <a href={record.url} target="_blank">{record.url}</a> : '-'}</Descriptions.Item>
+        <Descriptions.Item label="URL">{record.url ? <a href={record.url} target="_blank" rel="noreferrer">{record.url}</a> : '-'}</Descriptions.Item>
         {record.labels && Object.keys(record.labels).length > 0 && (
           <Descriptions.Item label="标签" span={3}>
             {Object.entries(record.labels).map(([k, v]) => <Tag key={k}>{k}: {v}</Tag>)}
@@ -409,14 +407,13 @@ export default function AlertFeed() {
 
       {/* Batch actions bar */}
       {selectedRowKeys.length > 0 && (
-        <div style={{ padding: '8px 24px', background: '#e6f4ff', borderBottom: '1px solid #91caff', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ fontWeight: 500 }}>已选 {selectedRowKeys.length} 项</span>
-          <Popconfirm title={`确认关闭 ${selectedRowKeys.length} 条告警？`}
-            onConfirm={() => batchDismissMutation.mutate({ fingerprints: selectedRowKeys, reason: '' }, { onSuccess: () => setSelectedRowKeys([]) })}>
-            <Button size="small" icon={<MinusCircleOutlined />}>批量关闭</Button>
-          </Popconfirm>
-          <Button size="small" onClick={() => setSelectedRowKeys([])}>取消选择</Button>
-        </div>
+        <BatchActions
+          selectedCount={selectedRowKeys.length}
+          onDismiss={handleBatchDismiss}
+          onChangeStatus={handleBatchChangeStatus}
+          onRunWorkflow={handleBatchRunWorkflow}
+          onClear={() => setSelectedRowKeys([])}
+        />
       )}
 
       {/* Main content */}
@@ -485,18 +482,17 @@ export default function AlertFeed() {
         open={!!drawerAlert} onClose={() => setDrawerAlert(null)}
         extra={drawerAlert && (
           <Space>
-            {drawerAlert.status !== 'acknowledged' && (
-              <Button onClick={() => updateStatusMutation.mutate({ fingerprint: drawerAlert.fingerprint, status: 'acknowledged' }, { onSuccess: () => refetch() })}>确认告警</Button>
+            <Button onClick={() => { setChangeStatusTarget(drawerAlert); }}>更改状态</Button>
+            <Button icon={<ExclamationCircleOutlined />}
+              onClick={() => { setDrawerAlert(null); handleRunWorkflow(drawerAlert); }}>
+              Run Workflow
+            </Button>
+            {drawerAlert.dismissed ? (
+              <Button onClick={() => handleDrawerDismiss(drawerAlert)}>恢复告警</Button>
+            ) : (
+              <Button danger onClick={() => handleDrawerDismiss(drawerAlert)}>关闭告警</Button>
             )}
-            {drawerAlert.status !== 'resolved' && (
-              <Button type="primary" style={{ backgroundColor: '#52c41a' }}
-                onClick={() => updateStatusMutation.mutate({ fingerprint: drawerAlert.fingerprint, status: 'resolved' }, { onSuccess: () => refetch() })}>标记已解决</Button>
-            )}
-            {!drawerAlert.dismissed && (
-              <Popconfirm title="关闭该告警？" onConfirm={() => dismissMutation.mutate({ fingerprint: drawerAlert.fingerprint }, { onSuccess: () => { setDrawerAlert(null); refetch(); } })}>
-                <Button danger>关闭告警</Button>
-              </Popconfirm>
-            )}
+            <Button onClick={() => { setPayloadAlert(drawerAlert); }}>查看载荷</Button>
           </Space>
         )}>
         {drawerAlert && (
@@ -547,7 +543,7 @@ export default function AlertFeed() {
       </Drawer>
 
       {/* Note drawer for table row actions */}
-      <Drawer title="添加备注" open={noteModal.open}
+      <Drawer title={noteContent ? '编辑备注' : '添加备注'} open={noteModal.open}
         onClose={() => setNoteModal({ open: false, fingerprint: '' })} width={400}>
         <Input.TextArea rows={4} value={noteContent}
           onChange={e => setNoteContent(e.target.value)} placeholder="输入备注内容..." />
@@ -558,18 +554,33 @@ export default function AlertFeed() {
           }}>确认</Button>
       </Drawer>
 
-      {/* Raw payload modal */}
-      <Modal title="Alert Payload" open={!!payloadModal}
-        onCancel={() => setPayloadModal(null)} footer={null} width={900}>
-        {payloadModal && (
-          <pre style={{
-            background: '#1e1e1e', color: '#d4d4d4', padding: 20, borderRadius: 8,
-            fontSize: 15, maxHeight: 640, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all',
-          }}>
-            {JSON.stringify(payloadModal, null, 2)}
-          </pre>
-        )}
-      </Modal>
+      {/* === Modals === */}
+      <DismissModal
+        alert={dismissTarget}
+        open={!!dismissTarget}
+        onClose={() => setDismissTarget(null)}
+        onSuccess={() => { refetch(); setSelectedRowKeys([]); }}
+      />
+
+      <ChangeStatusModal
+        alert={changeStatusTarget}
+        open={!!changeStatusTarget}
+        onClose={() => setChangeStatusTarget(null)}
+        onSuccess={() => { refetch(); setSelectedRowKeys([]); }}
+      />
+
+      <ViewAlertModal
+        alert={payloadAlert}
+        open={!!payloadAlert}
+        onClose={() => setPayloadAlert(null)}
+      />
+
+      <RunWorkflowModal
+        alert={runWorkflowTarget}
+        open={!!runWorkflowTarget}
+        onClose={() => setRunWorkflowTarget(null)}
+        onSuccess={() => { refetch(); setSelectedRowKeys([]); }}
+      />
     </div>
   );
 }

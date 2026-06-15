@@ -140,3 +140,24 @@ export interface AlertStats {
   dismissed: number;
   last_24h: number;
 }
+
+export interface Workflow {
+  id: string;
+  name: string;
+  description: string;
+  webhook_url: string;
+  enabled: boolean;
+  triggers: string[];
+  created_by: string;
+}
+
+export interface WorkflowExecution {
+  id: string;
+  workflow_id: string;
+  workflow_name: string;
+  status: 'running' | 'success' | 'error' | 'pending';
+  started_at: string;
+  finished_at: string | null;
+  alert_fingerprint: string;
+  result: Record<string, any>;
+}

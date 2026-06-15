@@ -73,6 +73,7 @@ class AlertListResponse(BaseModel):
 class AlertUpdateStatusRequest(BaseModel):
     status: AlertStatusEnum
     fingerprint: Optional[str] = None
+    note: str = ""
 
 
 class AlertDismissRequest(BaseModel):
@@ -84,6 +85,13 @@ class AlertDismissRequest(BaseModel):
 class AlertBatchDismissRequest(BaseModel):
     fingerprints: list[str]
     reason: str = ""
+    dismiss_until: Optional[datetime] = None
+
+
+class AlertBatchStatusRequest(BaseModel):
+    fingerprints: list[str]
+    status: AlertStatusEnum
+    note: str = ""
 
 
 class AlertNoteRequest(BaseModel):

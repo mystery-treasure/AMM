@@ -2,6 +2,7 @@ import apiClient from './client';
 import type {
   AlertListResponse, Alert, AlertQuery, Facet, AlertStats,
   DataSource, User, Role, Permission, SystemSettings,
+  Workflow,
 } from '../types';
 
 // ===== Auth =====
@@ -17,12 +18,16 @@ export const alertsApi = {
     apiClient.post<AlertListResponse>('/alerts/query', query),
   getById: (id: string) =>
     apiClient.get<Alert>(`/alerts/${id}`),
-  updateStatus: (fingerprint: string, status: string) =>
-    apiClient.put('/alerts/status', { fingerprint, status }),
-  dismiss: (fingerprint: string, reason: string = '') =>
-    apiClient.post('/alerts/dismiss', { fingerprint, reason }),
-  batchDismiss: (fingerprints: string[], reason: string = '') =>
-    apiClient.post('/alerts/batch-dismiss', { fingerprints, reason }),
+  updateStatus: (fingerprint: string, status: string, note: string = '') =>
+    apiClient.put('/alerts/status', { fingerprint, status, note }),
+  batchUpdateStatus: (fingerprints: string[], status: string, note: string = '') =>
+    apiClient.post('/alerts/batch-status', { fingerprints, status, note }),
+  dismiss: (fingerprint: string, reason: string = '', dismissUntil: string | null = null) =>
+    apiClient.post('/alerts/dismiss', { fingerprint, reason, dismiss_until: dismissUntil }),
+  batchDismiss: (fingerprints: string[], reason: string = '', dismissUntil: string | null = null) =>
+    apiClient.post('/alerts/batch-dismiss', { fingerprints, reason, dismiss_until: dismissUntil }),
+  restore: (fingerprint: string) =>
+    apiClient.post('/alerts/restore', { fingerprint }),
   addNote: (fingerprint: string, content: string, author: string = '') =>
     apiClient.post('/alerts/note', { fingerprint, content, author }),
   delete: (id: string) =>
@@ -33,6 +38,16 @@ export const alertsApi = {
     apiClient.get<Facet[]>('/alerts/facets/list'),
   getStats: () =>
     apiClient.get<AlertStats>('/alerts/stats/overview'),
+  runWorkflow: (fingerprint: string, workflowName: string, webhookUrl?: string, inputs?: Record<string, any>) =>
+    apiClient.post('/alerts/workflows/run', { fingerprint, action: workflowName, webhook_url: webhookUrl, inputs }),
+};
+
+// ===== Workflows =====
+export const workflowsApi = {
+  list: () =>
+    apiClient.get<Workflow[]>('/settings/workflows'),
+  run: (workflowId: string, fingerprint?: string, inputs?: Record<string, any>) =>
+    apiClient.post(`/settings/workflows/${workflowId}/run`, { fingerprint, inputs }),
 };
 
 // ===== DataSources =====

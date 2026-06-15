@@ -15,8 +15,8 @@ from app.models.user import User
 from app.schemas.alert import (
     AlertDto, AlertListResponse, AlertNoteSchema,
     AlertUpdateStatusRequest, AlertDismissRequest,
-    AlertBatchDismissRequest, AlertNoteRequest,
-    AlertQueryRequest, FacetDto, FacetOptionDto,
+    AlertBatchDismissRequest, AlertBatchStatusRequest,
+    AlertNoteRequest, AlertQueryRequest, FacetDto, FacetOptionDto,
 )
 
 router = APIRouter(prefix="/api/alerts", tags=["alerts"])
@@ -219,6 +219,21 @@ def update_alert_status(
         raise HTTPException(status_code=404, detail="告警不存在")
 
     alert.status = AlertStatusEnum(req.status)
+    if req.status == AlertStatusEnum.SUPPRESSED:
+        alert.dismissed = True
+    elif alert.dismissed:
+        alert.dismissed = False
+        alert.dismiss_reason = ""
+
+    # Add note if provided
+    if req.note:
+        note = AlertNote(
+            alert_id=alert.id,
+            content=req.note,
+            author=current_user.username,
+        )
+        db.add(note)
+
     db.commit()
     db.refresh(alert)
     return _alert_to_dto(alert)
@@ -288,6 +303,107 @@ def add_alert_note(
     db.commit()
     db.refresh(note)
     return AlertNoteSchema.model_validate(note)
+
+
+@router.post("/restore")
+def restore_alert(
+    req: AlertDismissRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """恢复已关闭的告警"""
+    alert = db.query(Alert).filter(
+        Alert.fingerprint == req.fingerprint
+    ).order_by(desc(Alert.last_received)).first()
+
+    if not alert:
+        raise HTTPException(status_code=404, detail="告警不存在")
+
+    alert.dismissed = False
+    alert.dismiss_reason = ""
+    alert.dismiss_until = None
+    db.commit()
+    return {"status": "ok", "fingerprint": req.fingerprint}
+
+
+@router.post("/batch-status")
+def batch_update_status(
+    req: AlertBatchStatusRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """批量更新告警状态"""
+    count = 0
+    for fp in req.fingerprints:
+        alert = db.query(Alert).filter(
+            Alert.fingerprint == fp
+        ).order_by(desc(Alert.last_received)).first()
+        if alert:
+            alert.status = AlertStatusEnum(req.status)
+            if req.status == AlertStatusEnum.SUPPRESSED:
+                alert.dismissed = True
+            elif alert.dismissed:
+                alert.dismissed = False
+                alert.dismiss_reason = ""
+            # Add note if provided
+            if req.note:
+                note = AlertNote(
+                    alert_id=alert.id,
+                    content=req.note,
+                    author=current_user.username,
+                )
+                db.add(note)
+            count += 1
+    db.commit()
+    return {"status": "ok", "updated_count": count}
+
+
+@router.post("/workflows/run")
+def run_workflow(
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """执行工作流(透传到配置的 webhook 端点)"""
+    import httpx
+    from app.core.config import settings
+
+    webhook_url = payload.get("webhook_url") or (settings.agent_endpoint or "")
+    if not webhook_url:
+        raise HTTPException(status_code=400, detail="未配置工作流端点")
+
+    # Load alert data if fingerprint provided
+    alert_data = None
+    if payload.get("fingerprint"):
+        alert = db.query(Alert).filter(
+            Alert.fingerprint == payload["fingerprint"]
+        ).order_by(desc(Alert.last_received)).first()
+        if alert:
+            alert_data = _alert_to_dto(alert).model_dump(mode='json')
+
+    context = {
+        "alert": alert_data,
+        "fingerprint": payload.get("fingerprint"),
+        "action": payload.get("action", "manual_run"),
+        "inputs": payload.get("inputs", {}),
+        "triggered_by": current_user.username,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
+    try:
+        resp = httpx.post(
+            webhook_url,
+            json=context,
+            timeout=30.0,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {settings.agent_api_key or ''}",
+            },
+        )
+        resp.raise_for_status()
+        return {"status": "ok", "workflow_response": resp.json() if resp.text else {}}
+    except httpx.HTTPError as e:
+        raise HTTPException(status_code=502, detail=f"工作流执行失败: {str(e)}")
 
 
 @router.delete("/{alert_id}")
