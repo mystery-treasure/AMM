@@ -12,6 +12,7 @@ class DataSource(Base):
     description = Column(String(500), default="")
     config = Column(JSON, default=dict)
     is_enabled = Column(Boolean, default=True)
+    provisioned = Column(Boolean, default=False)  # True=配置管，False=手动加
     last_sync_at = Column(DateTime, nullable=True)
     status = Column(String(50), default="disconnected")  # connected, disconnected, error
     created_at = Column(DateTime, server_default=func.now())

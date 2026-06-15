@@ -26,23 +26,32 @@ def _sync_datasources():
     """同步配置文件中的datasource到DB（配置即真相）"""
     from app.core.database import SessionLocal
     from app.models.datasource import DataSource
-    from datetime import datetime, timezone
 
     db = SessionLocal()
     try:
+        # 校验配置
+        for i, ds_config in enumerate(settings.DATASOURCES):
+            if "name" not in ds_config:
+                raise ValueError(f"DATASOURCES[{i}] 缺少必填字段 'name'")
+            if "source_type" not in ds_config:
+                raise ValueError(f"DATASOURCES[{i}] 缺少必填字段 'source_type'")
+
         configured_names = {ds["name"] for ds in settings.DATASOURCES}
         existing = {ds.name: ds for ds in db.query(DataSource).all()}
 
         for ds_config in settings.DATASOURCES:
             if ds_config["name"] in existing:
-                # 更新已有
                 ds = existing[ds_config["name"]]
+                if not ds.provisioned:
+                    print(f"  [skip] {ds.name} 是手动添加的，跳过覆盖")
+                    continue
+                # 更新已有 provisioned
                 ds.source_type = ds_config["source_type"]
                 ds.description = ds_config.get("description", "")
                 ds.config = ds_config.get("config", {})
                 ds.is_enabled = ds_config.get("is_enabled", True)
+                print(f"  [update] {ds.name}")
             else:
-                # 新建
                 ds = DataSource(
                     name=ds_config["name"],
                     source_type=ds_config["source_type"],
@@ -50,12 +59,15 @@ def _sync_datasources():
                     config=ds_config.get("config", {}),
                     is_enabled=ds_config.get("is_enabled", True),
                     status="disconnected",
+                    provisioned=True,
                 )
                 db.add(ds)
+                print(f"  [create] {ds_config['name']}")
 
-        # 删除配置文件中已移除的
+        # 只删除配置管且已移除的
         for name, ds in existing.items():
-            if name not in configured_names:
+            if name not in configured_names and ds.provisioned:
+                print(f"  [delete] {name}")
                 db.delete(ds)
 
         db.commit()
