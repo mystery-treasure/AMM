@@ -7,7 +7,7 @@ import {
   SearchOutlined, ReloadOutlined, ClearOutlined,
   ExclamationCircleOutlined, FilterOutlined,
   MinusCircleOutlined,
-  ExpandAltOutlined, LinkOutlined, CodeOutlined, FormOutlined, DashboardOutlined,
+  ExpandAltOutlined, LinkOutlined, CodeOutlined, FormOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import type { TableRowSelection } from 'antd/es/table/interface';
@@ -23,26 +23,6 @@ dayjs.extend(relativeTime);
 
 const { Text, Paragraph } = Typography;
 const { RangePicker } = DatePicker;
-
-/** 从 Prometheus URL 中提取 PromQL 表达式，构建 Grafana Explore 链接 */
-function buildGrafanaUrl(promUrl: string): string | null {
-  try {
-    const u = new URL(promUrl);
-    const expr = u.searchParams.get('g0.expr');
-    if (!expr) return null;
-    // Grafana v11+ Explore URL 使用 schemaVersion + panes
-    const panes = {
-      abc: {
-        datasource: 'prometheus',
-        queries: [{ refId: 'A', expr }],
-        range: { from: 'now-1h', to: 'now' },
-      },
-    };
-    return `https://grafana.kazelab.top/explore?schemaVersion=1&panes=${encodeURIComponent(JSON.stringify(panes))}`;
-  } catch {
-    return null;
-  }
-}
 
 export default function AlertFeed() {
   const [query, setQuery] = useState<AlertQuery>({
@@ -179,12 +159,10 @@ export default function AlertFeed() {
               onClick={() => window.open(record.url, '_blank')} />
           </Tooltip>
         )}
-        {record.url && buildGrafanaUrl(record.url) && (
-          <Tooltip title="Open in Grafana Explore">
-            <Button type="text" size="small" icon={<DashboardOutlined />}
-              onClick={() => window.open(buildGrafanaUrl(record.url)!, '_blank')} />
-          </Tooltip>
-        )}
+        <Tooltip title="Open in AlertManager">
+          <Button type="text" size="small" icon={<WarningOutlined />}
+            onClick={() => window.open('http://192.168.31.241:9093/', '_blank')} />
+        </Tooltip>
         <Tooltip title={record.notes?.length ? 'Edit Note' : 'Add Note'}>
           <Button type="text" size="small"
             icon={<FormOutlined style={{ color: record.notes?.length ? '#52c41a' : undefined }} />}
