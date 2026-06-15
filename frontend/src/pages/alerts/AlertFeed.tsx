@@ -7,7 +7,7 @@ import {
   SearchOutlined, ReloadOutlined, ClearOutlined,
   ExclamationCircleOutlined, FilterOutlined,
   MinusCircleOutlined,
-  ExpandAltOutlined, LinkOutlined, CodeOutlined, FormOutlined,
+  ExpandAltOutlined, LinkOutlined, CodeOutlined, FormOutlined, DashboardOutlined,
 } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import type { TableRowSelection } from 'antd/es/table/interface';
@@ -23,6 +23,23 @@ dayjs.extend(relativeTime);
 
 const { Text, Paragraph } = Typography;
 const { RangePicker } = DatePicker;
+
+/** 从 Prometheus URL 中提取 PromQL 表达式，构建 Grafana Explore 链接 */
+function buildGrafanaUrl(promUrl: string): string | null {
+  try {
+    const u = new URL(promUrl);
+    const expr = u.searchParams.get('g0.expr');
+    if (!expr) return null;
+    const panel = {
+      datasource: 'Prometheus',
+      queries: [{ refId: 'A', expr }],
+      range: { from: 'now-1h', to: 'now' },
+    };
+    return `https://grafana.kazelab.top/explore?orgId=1&left=${encodeURIComponent(JSON.stringify(panel))}`;
+  } catch {
+    return null;
+  }
+}
 
 export default function AlertFeed() {
   const [query, setQuery] = useState<AlertQuery>({
@@ -140,7 +157,7 @@ export default function AlertFeed() {
   const actionColumn: ColumnsType<Alert>[0] = {
     title: '',
     key: 'rowActions',
-    width: 160,
+    width: 200,
     fixed: 'right',
     render: (_: any, record: Alert) => (
       <div className="flex items-center gap-0" onClick={e => e.stopPropagation()}>
@@ -154,9 +171,15 @@ export default function AlertFeed() {
             onClick={() => toggleExpand(record.fingerprint)} />
         </Tooltip>
         {record.url && (
-          <Tooltip title="Open Original Alert">
+          <Tooltip title="Open in Prometheus">
             <Button type="text" size="small" icon={<LinkOutlined />}
               onClick={() => window.open(record.url, '_blank')} />
+          </Tooltip>
+        )}
+        {record.url && buildGrafanaUrl(record.url) && (
+          <Tooltip title="Open in Grafana Explore">
+            <Button type="text" size="small" icon={<DashboardOutlined />}
+              onClick={() => window.open(buildGrafanaUrl(record.url)!, '_blank')} />
           </Tooltip>
         )}
         <Tooltip title={record.notes?.length ? 'Edit Note' : 'Add Note'}>
