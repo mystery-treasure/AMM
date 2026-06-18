@@ -1,4 +1,7 @@
-from typing import Any, Dict
+import json
+import os
+from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import text
@@ -6,33 +9,72 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db, Base, engine
 from app.core.auth import get_current_user, require_admin
+from app.core.config import settings as cfg
 from app.models.user import User
 from app.schemas.settings import SystemSettings, SettingsUpdateRequest
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
-# In-memory settings store (use DB in production)
-_settings_store: Dict[str, Any] = {
-    "alert_retention_days": 90,
-    "auto_refresh_interval": 30,
-    "max_alerts_per_page": 500,
-    "enable_webhook": True,
-    "webhook_url": "",
-    "smtp_host": "",
-    "smtp_port": 587,
-    "smtp_user": "",
-    "smtp_password": "",
-    "smtp_from": "",
-    "agent_api_key": None,
-    "agent_endpoint": None,
-    "data_retention_days": 365,
-    "notification_channels": [],
+# 持久化文件路径（相对于 backend/ 目录）
+_SETTINGS_FILE = Path(__file__).resolve().parent.parent.parent / "settings_store.json"
+
+# 所有系统设置 key 及从 config 获取默认值的工厂
+_SETTINGS_DEFAULTS = {
+    "alert_retention_days": lambda: cfg.ALERT_RETENTION_DAYS,
+    "auto_refresh_interval": lambda: cfg.AUTO_REFRESH_INTERVAL,
+    "max_alerts_per_page": lambda: cfg.MAX_ALERTS_PER_PAGE,
+    "enable_webhook": lambda: cfg.ENABLE_WEBHOOK,
+    "webhook_url": lambda: cfg.WEBHOOK_URL,
+    "smtp_host": lambda: cfg.SMTP_HOST,
+    "smtp_port": lambda: cfg.SMTP_PORT,
+    "smtp_user": lambda: cfg.SMTP_USER,
+    "smtp_password": lambda: cfg.SMTP_PASSWORD,
+    "smtp_from": lambda: cfg.SMTP_FROM,
+    "agent_api_key": lambda: cfg.agent_api_key,
+    "agent_endpoint": lambda: cfg.agent_endpoint,
+    "data_retention_days": lambda: cfg.DATA_RETENTION_DAYS,
+    "notification_channels": lambda: cfg.NOTIFICATION_CHANNELS,
 }
+
+
+def _load_settings() -> dict[str, Any]:
+    """加载设置：JSON 文件优先，fallback 到 config 默认值"""
+    store = {}
+    # 1. 先填默认值（来自 .env）
+    for key, factory in _SETTINGS_DEFAULTS.items():
+        store[key] = factory()
+
+    # 2. JSON 文件覆盖（运行期通过 API 修改的值）
+    if _SETTINGS_FILE.exists():
+        try:
+            with open(_SETTINGS_FILE, "r") as f:
+                overrides = json.load(f)
+            for key in _SETTINGS_DEFAULTS:
+                if key in overrides:
+                    store[key] = overrides[key]
+        except (json.JSONDecodeError, OSError):
+            pass
+
+    return store
+
+
+def _save_settings(store: dict[str, Any]) -> None:
+    """持久化当前设置到 JSON 文件"""
+    payload = {key: store[key] for key in _SETTINGS_DEFAULTS}
+    try:
+        with open(_SETTINGS_FILE, "w") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+    except OSError:
+        pass
+
+
+# 模块加载时初始化
+_settings_store: dict[str, Any] = _load_settings()
 
 
 @router.get("", response_model=SystemSettings)
 def get_settings(current_user: User = Depends(get_current_user)):
-    """获取系统配置"""
+    """获取系统配置（默认值来自 .env，运行期修改持久化到 settings_store.json）"""
     return SystemSettings(**_settings_store)
 
 
@@ -41,9 +83,11 @@ def update_settings(
     updates: list[SettingsUpdateRequest],
     current_user: User = Depends(require_admin),
 ):
-    """更新系统配置"""
+    """更新系统配置（管理员权限，修改后持久化）"""
     for update in updates:
-        _settings_store[update.key] = update.value
+        if update.key in _settings_store:
+            _settings_store[update.key] = update.value
+    _save_settings(_settings_store)
     return {"status": "ok", "settings": _settings_store}
 
 
@@ -136,9 +180,8 @@ def run_workflow_by_id(
 ):
     """执行指定工作流（透传到配置的 webhook 端点）"""
     import httpx
-    from app.core.config import settings
 
-    webhook_url = payload.get("webhook_url") or (settings.agent_endpoint or "")
+    webhook_url = payload.get("webhook_url") or (_settings_store.get("agent_endpoint") or "")
     if not webhook_url:
         return {
             "status": "ok",
@@ -161,7 +204,7 @@ def run_workflow_by_id(
             timeout=30.0,
             headers={
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {settings.agent_api_key or ''}",
+                "Authorization": f"Bearer {_settings_store.get('agent_api_key') or ''}",
             },
         )
         resp.raise_for_status()

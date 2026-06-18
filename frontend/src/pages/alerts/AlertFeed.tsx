@@ -62,7 +62,7 @@ export default function AlertFeed() {
     service: activeFilters['service'] !== undefined ? activeFilters['service'] : undefined,
     dismissed: (
       activeFilters['dismissed'] === undefined ? undefined :
-      activeFilters['dismissed'].length === 0 ? true :
+      activeFilters['dismissed'].length === 0 ? undefined :        // [] means no results — handled below
       activeFilters['dismissed'].includes('true') && activeFilters['dismissed'].includes('false') ? undefined :
       activeFilters['dismissed'][0] === 'true'
     ),
@@ -70,13 +70,16 @@ export default function AlertFeed() {
     date_to: dateRange?.[1]?.toISOString(),
   }), [query, searchText, activeFilters, dateRange]);
 
+  // When dismissed filter has both unchecked (empty array), force empty results
+  const forceEmpty = activeFilters['dismissed'] !== undefined && activeFilters['dismissed'].length === 0;
+
   const { data, isLoading, refetch } = useAlerts(finalQuery);
   const { data: facets } = useAlertFacets();
   const { data: stats } = useAlertStats();
   const addNoteMutation = useAddAlertNote();
 
-  const alerts = data?.items || [];
-  const total = data?.total || 0;
+  const alerts = forceEmpty ? [] : (data?.items || []);
+  const total = forceEmpty ? 0 : (data?.total || 0);
 
   const selectedAlerts = useMemo(() => {
     return alerts.filter(a => selectedRowKeys.includes(a.fingerprint));
@@ -216,6 +219,21 @@ export default function AlertFeed() {
     {
       title: '状态', dataIndex: 'status', key: 'status_tag', width: 100, sorter: true,
       render: (s: AlertStatus) => <StatusTag status={s} />,
+    },
+    {
+      title: '静默', dataIndex: 'dismissed', key: 'snoozed', width: 100,
+      render: (_: boolean, record: Alert) => {
+        const isSnoozed = record.dismissed && !!record.dismiss_until;
+        if (isSnoozed) {
+          const until = dayjs(record.dismiss_until);
+          return (
+            <Tooltip title={`静默至 ${until.format('MM-DD HH:mm')} (${until.fromNow()} 恢复)`}>
+              <Tag color="blue">是</Tag>
+            </Tooltip>
+          );
+        }
+        return <Tag color={record.dismissed ? 'orange' : 'green'}>否</Tag>;
+      },
     },
     {
       title: '数据源', dataIndex: 'source', key: 'source', width: 110, sorter: true,

@@ -1,0 +1,28 @@
+# 环境配置（包含密钥，不可提交）
+.env
+
+# 运行时持久化的系统设置
+backend/settings_store.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+*.db
+
+# Node (源码依赖，不提交)
+frontend/node_modules/
+# frontend/dist/  ← 提交！作为 pre-built artifact
+
+# 运行时文件
+.venv/
+logs/
+.pids/
+*.pid
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo

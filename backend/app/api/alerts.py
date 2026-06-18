@@ -478,11 +478,11 @@ def get_alert_facets(
     )
     facets.append(FacetDto(
         id="dismissed",
-        name="是否关闭",
+        name="静默",
         property_path="dismissed",
         options=[
-            FacetOptionDto(label="已关闭", value="true", count=dismissed_counts.get(True, 0)),
-            FacetOptionDto(label="活跃", value="false", count=dismissed_counts.get(False, 0)),
+            FacetOptionDto(label="是", value="true", count=dismissed_counts.get(True, 0)),
+            FacetOptionDto(label="否", value="false", count=dismissed_counts.get(False, 0)),
         ]
     ))
 

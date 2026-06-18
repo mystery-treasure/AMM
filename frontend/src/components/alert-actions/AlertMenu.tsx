@@ -18,6 +18,9 @@ interface Props {
   onRunWorkflow: (alert: Alert) => void;
 }
 
+/** AlertManager 外部地址（从 .env 读取，无配置则隐藏按钮） */
+const AM_BASE_URL = import.meta.env.VITE_AM_URL || '';
+
 /** 构建 AlertManager UI 直链 */
 function buildAmUrl(alert: Alert): string {
   const parts = [`alertname="${alert.name}"`];
@@ -26,7 +29,7 @@ function buildAmUrl(alert: Alert): string {
   }
   const filter = `{${parts.join(', ')}}`;
   const amActive = alert.status === 'firing' || alert.status === 'pending';
-  return `https://am.kazelab.top/#/alerts?silenced=${alert.silenced || false}&inhibited=${alert.inhibited || false}&muted=${alert.muted || false}&active=${amActive}&filter=${encodeURIComponent(filter)}`;
+  return `${AM_BASE_URL}/#/alerts?silenced=${alert.silenced || false}&inhibited=${alert.inhibited || false}&muted=${alert.muted || false}&active=${amActive}&filter=${encodeURIComponent(filter)}`;
 }
 
 export default function AlertMenu({
@@ -76,10 +79,12 @@ export default function AlertMenu({
             onClick={e => { e.stopPropagation(); window.open(alert.url, '_blank'); }} />
         </Tooltip>
       )}
-      <Tooltip title="在 AlertManager 中查看">
-        <Button type="text" size="small" icon={<WarningOutlined />}
-          onClick={e => { e.stopPropagation(); window.open(amUrl, '_blank'); }} />
-      </Tooltip>
+      {AM_BASE_URL && (
+        <Tooltip title="在 AlertManager 中查看">
+          <Button type="text" size="small" icon={<WarningOutlined />}
+            onClick={e => { e.stopPropagation(); window.open(amUrl, '_blank'); }} />
+        </Tooltip>
+      )}
       <Tooltip title={alert.notes?.length ? '编辑备注' : '添加备注'}>
         <Button type="text" size="small"
           icon={<FormOutlined style={{ color: alert.notes?.length ? '#52c41a' : undefined }} />}

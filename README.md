@@ -45,30 +45,50 @@
 
 ## 快速启动
 
-### 1. 启动后端
+### 现场部署 (公司环境，推荐)
 ```bash
-cd backend
-pip install -r requirements.txt
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+git clone <repo-url> am-manager
+cd am-manager
+bash deploy.sh          # 交互式配置 → 安装 → 构建 → 启动
 ```
 
-访问 API 文档: http://localhost:8000/docs
-
-### 2. 启动前端
+### 快速体验 (开发环境)
 ```bash
-cd frontend
-npm install
-npm run dev
+git clone <repo-url> am-manager
+cd am-manager
+bash install.sh --prod  # 非交互式，使用默认配置
+bash start.sh           # 后台启动
 ```
 
-访问前端: http://localhost:5173
+访问前端: http://localhost:5173  
+API 文档: http://localhost:8000/docs
 
-### 3. 默认账户
+### 手动启动 (开发模式)
+
+**后端**:
+```bash
+bash start-backend.sh
+# 或: cd backend && pip install -r requirements.txt
+#     python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+API 文档: http://localhost:8000/docs
+
+**前端**:
+```bash
+bash start-frontend.sh
+# 或: cd frontend && npm install && npm run dev
+```
+前端: http://localhost:5173
+
+### 默认账户
 | 用户名 | 密码 | 角色 |
 |--------|------|------|
 | admin | admin123 | 管理员 |
 | operator | operator123 | 操作员 |
 | viewer | viewer123 | 观察者 |
+
+> 📖 详细安装指南: [INSTALL.md](./INSTALL.md) (人类) / [AGENT_INSTALL.md](./AGENT_INSTALL.md) (Agent)  
+> ⚙️ 配置说明: [CONFIG.md](./CONFIG.md)
 
 ## API 端点
 
@@ -106,45 +126,41 @@ npm run dev
 
 ```
 am-manager/
+├── install.sh              # 一键安装脚本
+├── start.sh                # 启动全部服务 (生产)
+├── stop.sh                 # 停止全部服务
+├── status.sh               # 服务状态检查
+├── start-backend.sh        # 仅启动后端 (开发)
+├── start-frontend.sh       # 仅启动前端 (开发)
+├── INSTALL.md              # 安装指南 (人类)
+├── AGENT_INSTALL.md         # 安装指南 (Agent)
+├── CONFIG.md               # 配置说明
+├── .env.example            # 配置模板
 ├── backend/
 │   ├── app/
-│   │   ├── api/          # API 路由
+│   │   ├── api/            # API 路由
 │   │   │   ├── alerts.py
 │   │   │   ├── auth.py
 │   │   │   ├── datasources.py
 │   │   │   ├── settings.py
 │   │   │   └── users.py
-│   │   ├── core/         # 核心配置
+│   │   ├── core/           # 核心配置
 │   │   │   ├── auth.py
 │   │   │   ├── config.py
 │   │   │   └── database.py
-│   │   ├── models/       # 数据模型
+│   │   ├── models/         # 数据模型
 │   │   │   ├── alert.py
 │   │   │   ├── datasource.py
 │   │   │   └── user.py
-│   │   ├── schemas/      # Pydantic Schema
-│   │   └── main.py       # FastAPI 入口
-│   └── requirements.txt
+│   │   ├── schemas/        # Pydantic Schema
+│   │   ├── services/       # 业务服务
+│   │   └── main.py         # FastAPI 入口
+│   ├── requirements.txt        # Python 依赖 (浮动版本)
+│   └── requirements-freeze.txt # Python 依赖 (冻结版本, 可重现)
 ├── frontend/
-│   ├── src/
-│   │   ├── api/          # API 客户端
-│   │   │   ├── client.ts
-│   │   │   └── endpoints.ts
-│   │   ├── components/   # 共享组件
-│   │   │   ├── AppLayout.tsx
-│   │   │   ├── SeverityTag.tsx
-│   │   │   └── StatusTag.tsx
-│   │   ├── hooks/        # 自定义 Hooks
-│   │   │   ├── useAuth.ts
-│   │   │   └── useAlerts.ts
-│   │   ├── pages/        # 页面组件
-│   │   │   ├── alerts/AlertFeed.tsx
-│   │   │   ├── datasources/DataSources.tsx
-│   │   │   ├── permissions/PermissionsPage.tsx
-│   │   │   ├── settings/SettingsPage.tsx
-│   │   │   └── login/LoginPage.tsx
-│   │   ├── types/        # TypeScript 类型
-│   │   └── App.tsx       # 主应用
-│   └── package.json
+│   ├── src/                # React 源码
+│   ├── dist/               # 预编译静态文件 (可直用)
+│   ├── package.json        # Node 依赖
+│   └── vite.config.ts      # Vite 配置
 └── README.md
 ```

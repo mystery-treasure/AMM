@@ -61,7 +61,7 @@ export default function LoginPage() {
           name="login"
           onFinish={onFinish}
           size="large"
-          initialValues={{ username: 'admin', password: 'admin123' }}
+          initialValues={{ username: '', password: '' }}
         >
           <Form.Item
             name="username"
@@ -96,7 +96,7 @@ export default function LoginPage() {
 
           <div style={{ textAlign: 'center' }}>
             <Text type="secondary" style={{ fontSize: 12 }}>
-              默认管理员: admin / admin123
+              默认账户见 .env 的 SEED_USERS 配置
             </Text>
           </div>
         </Form>

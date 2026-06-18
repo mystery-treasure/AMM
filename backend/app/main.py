@@ -80,53 +80,30 @@ def _sync_datasources():
 
 
 def _seed_default_data():
-    """创建默认管理员账户和内置角色"""
+    """从 SEED_USERS 配置创建默认用户（仅首次）"""
     from app.core.database import SessionLocal
+    from app.core.config import settings as cfg
     db = SessionLocal()
     try:
-        # Create admin user if not exists
-        admin = db.query(User).filter(User.username == "admin").first()
-        if not admin:
-            admin = User(
-                username="admin",
-                email="admin@am-manager.local",
-                hashed_password=get_password_hash("admin123"),
-                display_name="系统管理员",
-                role="admin",
+        for seed in cfg.SEED_USERS:
+            username = seed.get("username")
+            if not username:
+                continue
+            existing = db.query(User).filter(User.username == username).first()
+            if existing:
+                continue  # 已存在，跳过
+
+            user = User(
+                username=username,
+                email=seed.get("email", f"{username}@am-manager.local"),
+                hashed_password=get_password_hash(seed.get("password", "changeme")),
+                display_name=seed.get("display_name", username),
+                role=seed.get("role", "viewer"),
             )
-            db.add(admin)
-            db.commit()
-            print("  已创建默认管理员: admin / admin123")
+            db.add(user)
+            print(f"  已创建用户: {username} / {seed.get('password', '***')}  [{seed.get('role', 'viewer')}]")
 
-        # Create demo operator
-        operator = db.query(User).filter(User.username == "operator").first()
-        if not operator:
-            operator = User(
-                username="operator",
-                email="operator@am-manager.local",
-                hashed_password=get_password_hash("operator123"),
-                display_name="运维操作员",
-                role="operator",
-            )
-            db.add(operator)
-            db.commit()
-
-        # Create demo viewer
-        viewer = db.query(User).filter(User.username == "viewer").first()
-        if not viewer:
-            viewer = User(
-                username="viewer",
-                email="viewer@am-manager.local",
-                hashed_password=get_password_hash("viewer123"),
-                display_name="只读用户",
-                role="viewer",
-            )
-            db.add(viewer)
-            db.commit()
-
-        # Demo data disabled - use real AlertManager data instead
-        # _seed_demo_alerts(db)
-
+        db.commit()
     finally:
         db.close()
 
